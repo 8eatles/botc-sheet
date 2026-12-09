@@ -10,7 +10,7 @@ h1{font-size:1.5em;margin:.2em 0} h2{font-size:1.1em;margin:1.4em 0 .3em}
 .r{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid #2b2930} .r img{width:56px;height:56px;flex:none}
 small{color:#b0b0b8}
 summary{font-size:1.1em;font-weight:bold;margin:1em 0 .4em;cursor:pointer}
-.p{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid #2b2930} .p button{flex:none;width:8.5em;text-align:left;border-radius:8px;padding:6px 8px;line-height:1.3} .p textarea{flex:1;min-width:0;resize:none;overflow:hidden} .mk.on{background:#d0bcff;color:#1c1b1f;border-color:#d0bcff} .p.dead>button{opacity:.45;text-decoration:line-through}
+.p{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid #2b2930} .p button{flex:none;width:8.5em;text-align:left;border-radius:8px;padding:6px 8px;line-height:1.3} .p textarea{flex:1;min-width:0;resize:none;overflow:hidden} .mk.on{background:#d0bcff;color:#1c1b1f;border-color:#d0bcff} .p.dead>button{color:#8a8590;text-decoration:line-through} .skull{display:inline-block;text-decoration:none;color:#e6e0e9}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:.4em 0} button{font:inherit;color:#e6e0e9;background:#2b2930;border:1px solid #49454f;border-radius:16px;padding:6px 12px}
 textarea,input{font:inherit;color:#e6e0e9;background:#1d1b20;border:1px solid #49454f;border-radius:8px;padding:8px;box-sizing:border-box} textarea{width:100%}
 #pick{position:fixed;inset:0;background:rgba(0,0,0,.65);overflow:auto;padding:16px} #pick>div{background:#211f26;border-radius:12px;padding:12px 16px;max-width:640px;margin:auto}
@@ -63,11 +63,16 @@ const grow = t => { if (t.style) { t.style.height = 'auto'; t.style.height = t.s
 function picker(key) {
   picking = key
   const on = map('botc-state')[key] || []
-  $('pick').innerHTML = `<div><h2 style="margin-top:.2em">${esc(key)}</h2><div class="chips">${MARKS.map(x => `<button class="mk${on.includes(x) ? ' on' : ''}" data-s="${esc(x)}">${x}</button>`).join('')}</div><h2>캐릭터</h2><div class="chips"><button data-do="none">지정 해제</button>${list('botc-added').includes(key) ? '<button data-do="del">이 이름 삭제</button>' : ''}<button data-do="x">닫기</button></div>`
+  $('pick').innerHTML = `<div><h2 style="margin-top:.2em">${esc(key)}</h2><div class="chips">${MARKS.map(x => `<button class="mk${on.includes(x) ? ' on' : ''}" data-s="${esc(x)}">${x}</button>`).join('')}</div>${on.includes('사망') ? `<div class="chips">${WHEN.map(w => `<button class="mk${map('botc-when')[key] == w ? ' on' : ''}" data-w="${w}">${w}</button>`).join('')}</div>` : ''}<h2>캐릭터</h2><div class="chips"><button data-do="none">지정 해제</button>${list('botc-added').includes(key) ? '<button data-do="del">이 이름 삭제</button>' : ''}<button data-do="x">닫기</button></div>`
     + TEAMS.slice(0, 4).map((t, i) => `<div class="chips">${SHEET.filter(r => r[3] == i).map(r => `<button data-id="${esc(r[0])}" style="color:${t[1]}">${esc(r[1])}</button>`).join('')}</div>`).join('') + '</div>'
   $('pick').hidden = false
 }
 function picked(d) {
+  if (d.w) {
+    const w = map('botc-when')
+    if (w[picking] == d.w) delete w[picking]; else w[picking] = d.w
+    put('botc-when', JSON.stringify(w)); people(); picker(picking); return
+  }
   if (d.s) {
     const st = map('botc-state'), on = st[picking] || []
     st[picking] = on.includes(d.s) ? on.filter(x => x != d.s) : on.concat(d.s)
@@ -88,19 +93,21 @@ function picked(d) {
 function newGame() {
   const g = new URLSearchParams(location.hash.slice(1)).get('g')
   if (!g || g == get('botc-game')) return
-  if (get('botc-game')) for (const k of ['botc-memo', 'botc-pmemo', 'botc-guess', 'botc-added', 'botc-seated', 'botc-state']) put(k, '')
+  if (get('botc-game')) for (const k of ['botc-memo', 'botc-pmemo', 'botc-guess', 'botc-added', 'botc-seated', 'botc-state', 'botc-when']) put(k, '')
   put('botc-game', g)
 }
 // on/off marks a player keeps for each person, saved with the notes
 const MARKS = ['사망', '유령표 씀']
+// when someone died, in game order: night 1, day 1, night 2…
+const WHEN = [1, 2, 3, 4, 5, 6, 7].flatMap(n => [n + '🌙', n + '☀️'])
 // one row per person: the name (tap it to pick a character) and that person's own note
 function people() {
   const p = new URLSearchParams(location.hash.slice(1)).get('p')
   let seated = list('botc-seated')
   try { if (p) seated = utf8(p).split('\n') } catch (e) {}
   if (p) put('botc-seated', JSON.stringify(seated))   // a later visit without names in the link still has them
-  const g = map('botc-guess'), notes = map('botc-pmemo'), st = map('botc-state')
-  const row = (label, key) => `<div class="p${(st[key] || []).includes('사망') ? ' dead' : ''}"><button data-k="${esc(key)}"${g[key] ? ` style="border-color:${TEAMS[g[key][2]][1]}"` : ''}>${esc(label)}<br>${g[key] ? `<b style="color:${TEAMS[g[key][2]][1]}">${esc(g[key][1])}</b>` : '<small>캐릭터 ?</small>'}${(st[key] || []).filter(x => x != '사망').map(x => `<br><small>${esc(x)}</small>`).join('')}</button><textarea rows="2" data-n="${esc(key)}" placeholder="메모">${esc(notes[key] || '')}</textarea></div>`
+  const g = map('botc-guess'), notes = map('botc-pmemo'), st = map('botc-state'), when = map('botc-when')
+  const row = (label, key) => `<div class="p${(st[key] || []).includes('사망') ? ' dead' : ''}"><button data-k="${esc(key)}"${g[key] ? ` style="border-color:${TEAMS[g[key][2]][1]}"` : ''}>${esc(label)}${(st[key] || []).includes('사망') ? ` <span class="skull">💀${esc(when[key] || '')}</span>` : ''}<br>${g[key] ? `<b style="color:${TEAMS[g[key][2]][1]}">${esc(g[key][1])}</b>` : '<small>캐릭터 ?</small>'}${(st[key] || []).filter(x => x != '사망').map(x => `<br><small>${esc(x)}</small>`).join('')}</button><textarea rows="2" data-n="${esc(key)}" placeholder="메모">${esc(notes[key] || '')}</textarea></div>`
   $('people').innerHTML = seated.map((n, i) => row(`${i + 1} ${n}`.trim(), n || `${i + 1}번`)).concat(list('botc-added').filter(n => !seated.includes(n)).map(n => row(n, n))).join('')
     || '<p><small>참가자 이름이 아직 없습니다. 모두 앉은 뒤 화면의 QR을 다시 찍거나, 아래에서 직접 추가하세요.</small></p>'
   if ($('people').querySelectorAll) $('people').querySelectorAll('textarea').forEach(grow)
@@ -119,7 +126,7 @@ function memo() {
   })
   // closest(): the character shown inside a name button is its own element
   $('people').addEventListener('click', e => { const b = e.target.closest ? e.target.closest('[data-k]') : e.target; if (b && b.dataset && b.dataset.k) picker(b.dataset.k) })
-  $('pick').addEventListener('click', e => { if (e.target.id == 'pick') $('pick').hidden = true; else if (e.target.dataset && (e.target.dataset.do || e.target.dataset.id || e.target.dataset.s)) picked(e.target.dataset) })
+  $('pick').addEventListener('click', e => { if (e.target.id == 'pick') $('pick').hidden = true; else if (e.target.dataset && (e.target.dataset.do || e.target.dataset.id || e.target.dataset.s || e.target.dataset.w)) picked(e.target.dataset) })
   $('addb').addEventListener('click', () => {
     const n = $('add').value.trim(), added = list('botc-added')
     if (!n) return
@@ -129,7 +136,7 @@ function memo() {
   // asks by changing its own label, so nothing is lost to one stray tap
   $('clear').addEventListener('click', () => {
     if ($('clear').textContent != '한 번 더 누르면 지워집니다') { $('clear').textContent = '한 번 더 누르면 지워집니다'; setTimeout(() => { $('clear').textContent = '메모 지우기' }, 3000); return }
-    $('note').value = ''; put('botc-memo', ''); put('botc-pmemo', '{}'); put('botc-added', '[]'); put('botc-guess', '{}'); put('botc-state', '{}'); $('clear').textContent = '메모 지우기'; people()
+    $('note').value = ''; put('botc-memo', ''); put('botc-pmemo', '{}'); put('botc-added', '[]'); put('botc-guess', '{}'); put('botc-state', '{}'); put('botc-when', '{}'); $('clear').textContent = '메모 지우기'; people()
   })
   people()
 }
